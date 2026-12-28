@@ -1,0 +1,222 @@
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const baca=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const tulis=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let sesi=baca('sesi'),DB=baca('db',{umum:[],khitan:[],obat:[]}),hal='dash',sibuk=false;
+document.querySelectorAll('.logo').forEach(i=>i.src=LOGO);
+const toast=m=>{$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',4000)};
+const run=(fn,...a)=>window.google&&google.script?new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...a)):fetch(API_URL,{method:'POST',body:JSON.stringify({fn,args:a})}).then(r=>r.json()).catch(()=>{throw new Error('Network')}).then(r=>{if(!r.ok)throw new Error(r.error);return r.data});
+const api=(aksi,d)=>run('api',sesi.token,aksi,d);
+function gagal(e){if(/SESI/.test(e.message))return keluar(true);toast(e.message.replace('Error: ',''))}
+async function masuk(){try{sesi=await run('login',$('#role').value,$('#pw').value);tulis('sesi',sesi);$('#pw').value='';mulai()}catch(e){gagal(e)}}
+function keluar(simpan){sesi=null;tulis('sesi',null);if(simpan!==true){tulis('db',null);DB={umum:[],khitan:[],obat:[]}}$('#app').hidden=true;$('#login').hidden=false}
+function mulai(){$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=sesi.role.toUpperCase();buka(hal);sinkron()}
+async function muat(){try{DB=await api('data');tulis('db',DB);if(!$('#isi canvas,#isi .surat,#cariTabel:focus,#cariPasien:focus,#cariUmum:focus,#fe,#fo,#fs')&&[...document.querySelectorAll('#isi form input:not([name=tanggal]),#isi form select:not([name=ket])')].every(i=>i.type==='radio'?!i.checked||!i.value:!i.value))buka(hal)}catch(e){gagal(e)}}
+// Antrean offline: data disimpan di HP lalu dikirim saat online
+async function sinkron(){
+  const info=()=>$('#net').textContent=(navigator.onLine?'🟢 Online':'🔴 Offline')+' · antrean '+baca('q',[]).length;
+  info();if(!sesi||sibuk||!navigator.onLine)return;sibuk=true;
+  let q=baca('q',[]);
+  while(q.length){try{const h=await api(q[0].aksi,q[0].d);toast(h.nama?'PDF tersimpan di Drive: '+h.nama:h)}catch(e){
+      if(!e.message||/SESI|Network|Lock|Koneksi/i.test(e.message)){gagal(e);break}
+      tulis('ditolak',baca('ditolak',[]).concat(q[0]));alert('Ditolak: '+q[0].d.nama+' - '+e.message)}
+    q=baca('q',[]).slice(1);tulis('q',q);info()}
+  sibuk=false;if(sesi)muat();
+}
+addEventListener('online',sinkron);addEventListener('offline',sinkron);setInterval(sinkron,60000);
+const F={umum:'nama*,alamat,jk:Jenis kelamin,umur,keluhan,tanggal*:date,td:Tekanan darah,nadi,rr:Respirasi,suhu,bb:Berat badan,lab,medis:Diagnosa medis,kep:Diagnosa keperawatan,bidan:Diagnosa kebidanan,tglacuan:Tanggal:date,bayar:Pemasukan:number,hp:No handphone:tel',
+khitan:'nama*,nik,alamat,umur,tanggal*:date,metode:Metode sunat,alergi:Alergi obat,bb:Berat badan,paket:Paket,hp:No WhatsApp:tel'};
+const input=s=>s.split(',').map(x=>{let[k,l,t]=x.split(':');if(['date','tel','number'].includes(l)){t=l;l=''}const w=k.endsWith('*');k=k.replace('*','');return `<label>${l||k.toUpperCase()}<input name="${k}" type="${t||'text'}" ${w?'required':''}></label>`}).join('');
+const opsi=(n,label,a)=>`<label>${label}<select name="${n}">${a.map(v=>`<option value="${v}">${v||'-'}</option>`).join('')}</select></label>`;
+const DOSIS=['','1x1','1x1/2','2x1','2x1/2','3x1','3x1/2','4x1','4x1/2','1x2','2x2','3x2'];
+const labelObat=o=>`${o.namaobat} · ${o.jenis} (sisa ${o.sisastok})`;
+const barisObat=()=>`<div class="obat"><div class="cari"><label>Obat<input type="search" placeholder="Ketik nama obat..." autocomplete="off" onfocus="cariObat(this)" oninput="ketikObat(this)" onkeydown="tombolObat(event,this)" onblur="tutupObat(this)"></label><input type="hidden" name="o"><div class="hasil" hidden onmousedown="event.preventDefault()"></div></div><label>Jumlah<input name="q" type="number" min="1"></label>${opsi('d','Dosis',DOSIS)}<button type="button" title="Hapus" onclick="hapusObat(this)">×</button></div>`;
+function cariObat(i){const c=i.closest('.cari'),box=c.querySelector('.hasil'),dipilih=c.querySelector('[name=o]').value;
+  const kata=dipilih?[]:i.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const hasil=DB.obat.filter(o=>kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k)));
+  box.innerHTML=hasil.map(o=>`<button type="button" data-n="${esc(o.namaobat)}" data-j="${esc(o.jenis)}" onclick="pilihObat(this)">${esc(labelObat(o))}</button>`).join('')||'<p>Obat tidak ditemukan</p>';box.hidden=false}
+function ketikObat(i){const c=i.closest('.cari'),t=i.value.trim().toLowerCase(),m=DB.obat.filter(x=>x.namaobat.trim().toLowerCase()===t),o=m.length===1?m[0]:null;
+  c.querySelector('[name=o]').value=o?o.namaobat+'\t'+o.jenis:'';i.setCustomValidity(t&&!o?'Pilih obat dari daftar':'');
+  cariObat(i);if(o)c.querySelector('.hasil').hidden=false}
+function pilihObat(b){const c=b.closest('.cari'),i=c.querySelector('input[type=search]'),o=DB.obat.find(x=>x.namaobat===b.dataset.n&&x.jenis===b.dataset.j);
+  c.querySelector('[name=o]').value=o.namaobat+'\t'+o.jenis;i.value=labelObat(o);i.setCustomValidity('');c.querySelector('.hasil').hidden=true}
+function tombolObat(e,i){const box=i.closest('.cari').querySelector('.hasil');
+  if(e.key==='Enter'){e.preventDefault();const b=box.querySelector('button');if(!box.hidden&&b&&i.value.trim())pilihObat(b)}
+  if(e.key==='Escape'){e.preventDefault();box.hidden=true}}
+function tutupObat(i){i.closest('.cari').querySelector('.hasil').hidden=true}
+const obatRow=()=>`<div class="full"><div id="resep">${barisObat()}</div><button type="button" onclick="$('#resep').insertAdjacentHTML('beforeend',barisObat())">+ Tambah obat</button></div>`;
+function hapusObat(b){const r=b.parentElement;if($('#resep').children.length>1)r.remove();else r.querySelectorAll('input,select').forEach(i=>{i.value='';i.setCustomValidity('')})}
+let dm='',dr=6,di=-1;
+function dasbor(){
+  const own=sesi.role==='owner',g=(DB.grafik||[]).slice(-dr),M={umum:'Pasien umum',khitan:'Pasien khitan'};if(own)M.pemasukan='Penghasilan';
+  if(!M[dm])dm=own?'pemasukan':'umum';
+  const fm=v=>(dm==='pemasukan'?'Rp ':'')+(v||0).toLocaleString('id-ID'),bl=s=>new Date(s+'-15').toLocaleDateString('id-ID',{month:'short',year:'2-digit'});
+  if(!g.length){$('#stat').innerHTML='';return $('#isi').innerHTML='<div class="card">Data grafik belum ada. Buka saat online, dan pastikan Kode.gs terbaru sudah di-deploy.</div>'}
+  if(di<0||di>=g.length)di=g.length-1;
+  const x=g[di],lalu=g[di-1],max=Math.max(1,...g.map(o=>o[dm]||0));
+  const naik=k=>{if(!lalu)return '';const s=x[k]-lalu[k];return `<small>${s>0?'▲':s<0?'▼':'•'} ${Math.abs(s).toLocaleString('id-ID')} dari bulan sebelumnya</small>`};
+  $('#stat').innerHTML=Object.keys(M).reverse().map(k=>`<div>${M[k]} · ${bl(x.bln)}<b>${k==='pemasukan'?'Rp ':''}${(x[k]||0).toLocaleString('id-ID')}</b>${naik(k)}</div>`).join('');
+  const tot=k=>g.reduce((a,o)=>a+(o[k]||0),0),u=tot('umum'),kh=tot('khitan'),pu=u+kh?Math.round(u/(u+kh)*100):0;
+  $('#isi').innerHTML=`<div class="chips">${Object.keys(M).map(k=>`<button class="pil ${k===dm?'on':''}" onclick="dm='${k}';dasbor()">${M[k]}</button>`).join('')}<i style="flex:1"></i>${[3,6,12].map(n=>`<button class="pil ${n===dr?'on':''}" onclick="dr=${n};di=-1;dasbor()">${n} bln</button>`).join('')}</div>
+  <div class="card"><b>${M[dm]}</b> · total ${dr} bulan: ${fm(tot(dm))}<p>${bl(x.bln)}: <b>${fm(x[dm])}</b></p><div class="graf">${g.map((o,i)=>`<button class="${i===di?'on':''}" aria-label="${bl(o.bln)} ${fm(o[dm])}" onclick="di=${i};dasbor()"><i style="height:${(o[dm]||0)/max*150}px"></i><small>${bl(o.bln)}</small></button>`).join('')}</div><small>Ketuk batang untuk melihat rincian bulan.</small></div>
+  <div class="card donatbox"><div class="donat" style="background:${u+kh?`conic-gradient(var(--d) ${pu}%,var(--g) 0)`:'var(--bg)'}"><span>${u+kh}<small>kunjungan</small></span></div><div><p>🟦 Umum: <b>${u}</b> (${pu}%)</p><p>🟩 Khitan: <b>${kh}</b> (${u+kh?100-pu:0}%)</p></div></div>`;
+}
+const statusWa=v=>{if(!v)return '<br><span class="wa">Status WA: -</span>';const ok=String(v).trim().toUpperCase()==='TERKIRIM';return `<br><span class="wa ${ok?'ok':'no'}">Status WA: ${ok?'Terkirim':'Tidak terkirim'}</span>`};
+const kartu=(p,r)=>{const id=esc(r.id||'row:'+r._row);return `<div class="card"><b>${esc(r.nama)}</b> · ${esc(r.tanggalkunjungan)}<br>${esc((p==='umum'?[r.diagnosamedis,r.diagnosakebidanan,r.resep]:[r.metodesunat,r.obatyangdiberikan,r.statuswa&&'WA: '+r.statuswa]).filter(Boolean).join(' · '))}${p==='umum'?tandaKunjungan(r)+statusWa(r.statuswa):''}${p==='khitan'?`<br><select data-id="${id}" onchange="status(this)">${['Belum sunat','Sudah sunat'].map(v=>`<option ${String(r.keterangan).toLowerCase()===v.toLowerCase()?'selected':''}>${v}</option>`).join('')}</select><button data-id="${id}" onclick="beri(this.dataset.id)">Beri obat</button> <button data-id="${id}" onclick="consent(DB.khitan.find(x=>(x.id||'row:'+x._row)===this.dataset.id))">Informed consent</button>`:''}</div>`};
+const antre=(aksi,d)=>{d.uid=Date.now()+'-'+Math.random().toString(36).slice(2);try{localStorage.setItem('q',JSON.stringify(baca('q',[]).concat({aksi,d})))}catch(e){alert('Memori HP penuh, data BELUM tersimpan. Online-kan dulu atau kurangi foto.');return false}toast('Masuk antrean kirim');sinkron()};
+const ambilObat=f=>{const x=new FormData(f),q=x.getAll('q'),d=x.getAll('d');return x.getAll('o').map((v,i)=>{const[nama,jenis]=v.split('\t');return{nama,jenis,qty:q[i]||1,dosis:d[i]}}).filter(o=>o.nama)};
+function beri(id){$('#isi').innerHTML=`<form id="fo">${obatRow()}<button>Simpan obat</button><button type="button" onclick="buka('khitan')">Batal</button></form>`;
+  $('#fo').onsubmit=e=>{e.preventDefault();antre('beriobat',{id,nama:id,obat:ambilObat(e.target)});buka('khitan')}}
+function status(el){if(el.value==='Sudah sunat'&&!confirm('Tandai sudah sunat dan kirim WA?'))return buka('khitan');antre('status',{id:el.dataset.id,ket:el.value,nama:el.dataset.id})}
+const kecil=async f=>{const i=await createImageBitmap(f),s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7)};
+function pilihKb(){const kb=$('[name=bidan]').value,i=$('[name=tglacuan]'),l=i.parentElement;l.hidden=!kb;
+  l.firstChild.textContent=kb==='HPHT'?'Tanggal HPHT':'Tanggal pelayanan KB';
+  i.value=kb&&kb!=='HPHT'?$('[name=tanggal]').value:'';i.required=!!kb;hitung()}
+function hitung(){const el=$('#hitung'),kb=$('[name=bidan]').value,v=$('[name=tglacuan]').value;if(!kb||!v)return el.textContent='';
+  const d=new Date(v+'T12:00:00'),tambah=n=>{const t=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(t,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))};
+  if(kb==='HPHT'){const m=d.getMonth();d.setTime(new Date(d.getFullYear()+(m<3?0:1),m+(m<3?9:-3),d.getDate()+7,12).getTime())}
+  else if(kb==='KB 3 bulan'){tambah(3);d.setDate(d.getDate()-7)}else tambah(kb==='IUD'?60:kb==='Implant'?36:1);
+  el.innerHTML=(kb==='HPHT'?'Taksiran persalinan: ':'Kunjungan ulang: ')+'<b>'+d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})+'</b>'}
+function pilihan(n,list){const i=$(`#isi [name=${n}]`);if(!i)return;
+  i.parentElement.outerHTML=`<label>${i.parentElement.firstChild.textContent}<select name="${n}" required>${['',...list].map(v=>`<option value="${v}">${v||'- pilih -'}</option>`).join('')}</select></label>`}
+const ADA=['ADA','TIDAK ADA'];
+function editObat(row){const o=DB.obat.find(x=>x._row===row);
+  $('#isi').innerHTML=`<form id="fe">${input('nama*:Nama obat,jenis:Jenis,awal*:Stok awal:number,keluar*:Stok keluar:number')}<button>Simpan perubahan</button><button type="button" onclick="buka('obat')">Batal</button></form><p>Sisa stok dihitung otomatis: stok awal dikurangi stok keluar.</p>`;
+  const f=$('#fe');f.nama.value=o.namaobat;f.jenis.value=o.jenis;f.awal.value=o.stokawal;f.keluar.value=o.stokkeluar||0;
+  f.onsubmit=e=>{e.preventDefault();antre('obatedit',{...Object.fromEntries(new FormData(f)),row,lama:o.namaobat});buka('obat')}}
+let kataObat='';
+function cariTabel(){kataObat=$('#cariTabel').value;const t=kataObat.trim().toLowerCase(),kata=t.split(/\s+/).filter(Boolean),baris=document.querySelectorAll('.tabel tbody tr');
+  let n=0;DB.obat.forEach((o,i)=>{const ada=kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k));baris[i].hidden=!ada;if(ada)n++});
+  const sama=DB.obat.filter(o=>o.namaobat.trim().toLowerCase()===t);
+  $('#infoCari').textContent=!t?'':sama.length?'Nama ini sudah ada, jenis: '+sama.map(o=>o.jenis||'-').join(', ')+'. Tambahkan hanya jika jenisnya berbeda.':n?n+' obat mirip ditemukan.':'Belum ada obat itu, silakan tambahkan lewat form di atas.'}
+let kataPasien='';
+function cariPasien(){kataPasien=$('#cariPasien').value;const kata=kataPasien.toLowerCase().split(/\s+/).filter(Boolean);
+  let n=0;document.querySelectorAll('#isi .card').forEach((c,i)=>{const ada=kata.every(k=>String(DB.khitan[i].nama).toLowerCase().includes(k));c.hidden=!ada;if(ada)n++});
+  $('#infoPasien').textContent=kata.length&&!n?'Nama pasien tidak ditemukan.':''}
+// Pasien umum lama: cari, isi otomatis, dan hitung kunjungan
+let kataUmum='';
+const SERING=3; // mulai kunjungan ke-3 ditandai pasien sering
+const rapi=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const tombolPasien=(p,i)=>`<button type="button" data-i="${i}" onclick="pilihPasien(+this.dataset.i)">${esc(p.nama)} · ${esc(p.alamat||'alamat kosong')} (${p.jumlah}x periksa)</button>`;
+const catatan=p=>`${p.jumlah>=SERING?'⭐ Pasien sering':'Pasien lama'}: sudah ${p.jumlah}x periksa, ini kunjungan ke-${p.jumlah+1}.<br>Terakhir ${esc(p.terakhir||'-')}${p.diagnosa?' · '+esc(p.diagnosa):''}`;
+function saringUmum(){const kata=kataUmum.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll('#isi > .card').forEach((c,i)=>{const r=DB.umum[i];c.hidden=!kata.every(k=>(r.nama+' '+r.alamat).toLowerCase().includes(k))})}
+function cariUmum(){const i=$('#cariUmum'),box=$('#hasilUmum');kataUmum=i.value;saringUmum();
+  const kata=kataUmum.toLowerCase().split(/\s+/).filter(Boolean);if(!kata.length)return box.hidden=true;
+  box.innerHTML=(DB.pasien||[]).map((p,n)=>[p,n]).filter(([p])=>kata.every(k=>(p.nama+' '+(p.alamat||'')).toLowerCase().includes(k))).slice(0,20).map(([p,n])=>tombolPasien(p,n)).join('')||'<p>Belum ada, isi sebagai pasien baru</p>';box.hidden=false}
+function isiPasien(p,timpa){const f=$('#fu');['nama','alamat','jk','umur','hp'].forEach(n=>{let v=p[n]||'';if(n==='hp'&&v[0]==='8')v='0'+v;if(timpa||!f.elements[n].value)f.elements[n].value=v});
+  $('#catatan').innerHTML=catatan(p);$('#catatan').hidden=false;isiEpisode()}
+function pilihPasien(n){const p=DB.pasien[n];isiPasien(p,true);kataUmum=(p.nama+' '+(p.alamat||'')).trim();$('#cariUmum').value=kataUmum;$('#hasilUmum').hidden=true;saringUmum()}
+function cekPasien(){isiEpisode();const f=$('#fu'),nama=rapi(f.elements.nama.value),alamat=rapi(f.elements.alamat.value),el=$('#catatan');
+  const sama=(DB.pasien||[]).filter(p=>nama&&rapi(p.nama)===nama),pas=sama.find(p=>rapi(p.alamat)===alamat);
+  if(pas)return isiPasien(pas,false);
+  el.hidden=!sama.length;el.innerHTML=sama.length?'Nama ini sudah pernah periksa. Ketuk jika orangnya sama:<div class="hasil" style="position:static">'+sama.map(p=>tombolPasien(p,DB.pasien.indexOf(p))).join('')+'</div>':''}
+const tandaKunjungan=r=>{const p=(DB.pasien||[]).find(x=>x.k===r.kunci);return p?`<br><span class="wa">Kunjungan ke-${r.ke}</span>${p.jumlah>=SERING?' <span class="wa ok">⭐ Pasien sering ('+p.jumlah+'x)</span>':''}`:''};
+function buka(p){hal=p;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+  $('#judul').textContent={dash:'Dashboard',umum:'Kunjungan Pasien Umum',khitan:'Kunjungan Khitan',obat:'Informasi Obat',set:'Pengaturan'}[p];
+  const hari=new Date().toLocaleDateString('en-CA'),n=a=>a.filter(x=>String(x.tanggalkunjungan).includes(hari)).length;
+  $('#stat').innerHTML=`<div>Umum hari ini<b>${n(DB.umum)}</b></div><div>Khitan hari ini<b>${n(DB.khitan)}</b></div><div>Stok ≤ 10<b>${DB.obat.filter(o=>+o.sisastok<=10).length}</b></div>`;
+  if(p==='dash')return dasbor();
+  if(p==='obat'){const K={id:'ID',namaobat:'NAMA OBAT',jenis:'JENIS',stokawal:'STOK AWAL',stokkeluar:'STOK KELUAR',sisastok:'SISA STOK'};
+    $('#isi').innerHTML=`<form onsubmit="simpan(event)">${input('nama*:Nama obat,jenis:Jenis,awal*:Stok awal:number')}<button class="full">Tambah obat</button></form><p><button type="button" onclick="daftarBelanja()">🖨️ Cetak daftar belanja</button></p><label>Cari obat<input id="cariTabel" type="search" placeholder="Ketik nama atau jenis obat..." autocomplete="off" value="${esc(kataObat)}" oninput="cariTabel()"></label><p id="infoCari"></p><div class="gulir"><table class="tabel"><thead><tr>${Object.values(K).map(t=>`<th>${t}</th>`).join('')}<th></th></tr></thead><tbody>${DB.obat.map(o=>`<tr class="${+o.sisastok<=10?'tipis':''}">${Object.keys(K).map(k=>`<td>${esc(o[k])}</td>`).join('')}<td>${sesi.role==='owner'?`<button onclick="editObat(${o._row})">Edit</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">Belum ada obat</td></tr>'}</tbody></table></div>`;return cariTabel()}
+  if(p==='set'){$('#isi').innerHTML=`<form id="fs" onsubmit="atur(event)"><label class="full">Token Fonnte<input name="fonnte" type="text" autocomplete="off" spellcheck="false" placeholder="Memuat token..." disabled></label><label class="full">Sandi Owner baru<input name="pw" type="password"></label><button>Simpan</button></form><p>Kosongkan kolom token lalu Simpan untuk menghapusnya.</p>`;return muatToken()}
+  $('#isi').innerHTML=(p==='umum'?`<div class="cari"><label>Cari pasien lama<input id="cariUmum" type="search" placeholder="Ketik nama atau alamat..." autocomplete="off" value="${esc(kataUmum)}" oninput="cariUmum()"></label><div class="hasil" id="hasilUmum" hidden></div></div>`:'')+`<form ${p==='umum'?'id="fu" ':''}onsubmit="simpan(event)">${p==='umum'?'<p class="full card" id="catatan" hidden></p>':''}${input(F[p])}${p==='umum'?panelLuka:opsi('ket','Keterangan',['Belum sunat','Sudah sunat'])+'<label>Foto<input type="file" name="gambar" accept="image/*"></label><a class="full" target="_blank" href="https://docs.google.com/forms/d/e/1FAIpQLSeThtsTlJfP8I2YNTpm6Z1WtQo6QhD9PfG176NjyG8VMPezOQ/viewform">Buka Google Form pendaftaran</a>'}${obatRow()}<button class="full">Simpan</button></form>`+(p==='khitan'?`<label>Cari nama pasien<input id="cariPasien" type="search" placeholder="Ketik nama pasien..." autocomplete="off" value="${esc(kataPasien)}" oninput="cariPasien()"></label><p id="infoPasien"></p>`:'')+DB[p].map(r=>kartu(p,r)).join('');
+  const t=$('[name=tanggal]');if(t)t.value=hari;
+  if(p==='khitan'){pilihan('metode',['Metode Smart Molding','Gelotin','Metode Alisklamp','Metode Top Sealler','Metode Cetak Lainnya']);pilihan('alergi',ADA);
+    pilihan('paket',['Paket Hemat Klasik','Paket Silver','Paket Gold','Paket Sultan','Paket Super Sultan','Paket Perbaikan','Paket Massal']);cariPasien()}
+  const jk=$('#isi [name=jk]');if(jk)jk.parentElement.outerHTML=opsi('jk','Jenis kelamin',['','Laki-laki','Perempuan']);
+  const bd=$('[name=bidan]');if(bd){bd.parentElement.outerHTML=opsi('bidan','Diagnosa kebidanan',['','KB 1 bulan','KB 3 bulan','IUD','Implant','HPHT']);
+    const a=$('[name=tglacuan]').parentElement;a.hidden=true;a.insertAdjacentHTML('afterend','<p class="full" id="hitung"></p>');
+    $('[name=bidan]').onchange=pilihKb;$('[name=tglacuan]').oninput=t.oninput=hitung}
+  if(p==='umum'){$('#fu').elements.nama.onchange=$('#fu').elements.alamat.onchange=cekPasien;saringUmum()}
+}
+async function simpan(e){e.preventDefault();const form=e.target,d=Object.fromEntries(new FormData(form));
+  if(d.gambar&&d.gambar.size)d.foto=await kecil(d.gambar);delete d.gambar;
+  d.obat=ambilObat(form);if(d.lk){d.luka=await ambilLuka();if(!d.luka)return}delete d.lk;if(hal==='khitan')d.id='KH-'+Date.now();if(antre(hal==='obat'?'obatbaru':hal,d)===false)return;form.reset();if(hal==='umum')kataUmum='';
+  if(hal==='khitan')consent({id:d.id,nama:d.nama,alamat:d.alamat,alergiobat:d.alergi,metodesunat:d.metode});else buka(hal)}
+async function muatToken(){const i=$('#fs [name=fonnte]');if(sesi.role!=='owner'){i.placeholder='Khusus Owner';return}
+  try{i.value=await api('token');i.disabled=false;i.placeholder='Belum ada token'}catch(x){i.placeholder='Gagal memuat token, buka ulang menu ini saat online';gagal(x)}}
+async function atur(e){e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));if(!f.fonnte.disabled)d.ubahToken=true;
+  try{toast(await api('setting',d));f.pw.value=''}catch(x){gagal(x)}}
+function consent(k){
+  const id=k.id||'row:'+k._row;
+  $('#judul').textContent='Informed Consent';
+  $('#isi').innerHTML=`<p>Pasien: <b>${esc(k.nama)}</b></p><form id="fc">${input('keluarga*:Nama keluarga,kerja*:Pekerjaan,hub*:Hubungan dengan pasien,lahir*:Tanggal lahir:date,darah*:Riwayat pendarahan lama,bawaan*:Riwayat penyakit bawaan,organ*:Kelainan organ vital,saksi*:Nama saksi,operator*:Operator sunat')}<div class="full surat"><style>.ttd3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}.ttd3 canvas{height:auto}@media(max-width:600px){.ttd3{grid-template-columns:1fr}}</style><div id="naskah"></div><div class="ttd3">${[['Pernyataan','keluarga'],['Saksi','saksi'],['Operator Sunat','operator']].map(([n,f])=>`<div><b>TTD ${n}</b><canvas width="600" height="260"></canvas><div data-nama="${f}">-</div><button type="button" class="hapus">Hapus TTD</button></div>`).join('')}</div></div><button>Simpan surat</button><button type="button" onclick="buka('khitan')">Nanti saja</button></form>`;
+  ['darah','bawaan','organ'].forEach(n=>pilihan(n,ADA));pilihan('hub',['AYAH','IBU','KAKEK','NENEK','ADIK','SAUDARA']);
+  const isiNaskah=()=>{const d=Object.fromEntries(new FormData($('#fc')));$('#naskah').innerHTML=naskahSurat(k,d);document.querySelectorAll('[data-nama]').forEach(e=>e.textContent=d[e.dataset.nama]||'-')};
+  $('#fc').oninput=$('#fc').onchange=isiNaskah;isiNaskah();
+  const cv=[...document.querySelectorAll('canvas')];
+  cv.forEach(c=>{const g=c.getContext('2d');g.lineWidth=5;g.lineCap='round';const xy=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+    c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);g.beginPath();g.moveTo(...xy(e))};c.onpointermove=e=>{if(e.buttons){g.lineTo(...xy(e));g.stroke();c.isi=1}};
+    c.parentElement.querySelector('.hapus').onclick=()=>{g.clearRect(0,0,c.width,c.height);c.isi=0}});
+  $('#fc').onsubmit=e=>{e.preventDefault();if(cv.some(c=>!c.isi))return toast('Ketiga TTD wajib diisi');
+    const d=Object.fromEntries(new FormData(e.target));d.id=id;d.nama=k.nama;cv.forEach((c,i)=>d['ttd'+(i+1)]=c.toDataURL());
+    antre('consent',d);tampilSurat(k,d)};
+}
+function naskahSurat(k,d){
+  const b=(l,v)=>`<tr><td>${l}</td><td>: ${esc(v||'-')}</td></tr>`,tb=r=>`<table>${r}</table>`;
+  return `<h3>SURAT PERSETUJUAN TINDAKAN MEDIS</h3><p class="tengah">Nomor : 503/15781/SIPP.494/Dinkes/2022<br>JL.Raya Pakenjeng Desa Pakenjeng Kec.Pamulihan</p><hr><p>Saya Yang Bertanda tangan dibawah ini :</p>${tb(b('Nama',d.keluarga)+b('Alamat',k.alamat)+b('Pekerjaan',d.kerja)+b('Hubungan dengan Pasien',d.hub))}<br>${tb(b('Nama Pasien',k.nama)+b('Tanggal Lahir',d.lahir?new Date(d.lahir+'T12:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'')+b('Alamat',k.alamat))}<p><b>RIWAYAT MEDIS</b></p>${tb(b('Riwayat alergi obat-obatan',k.alergiobat||'Tidak ada')+b('Riwayat Pendarahan lama',d.darah)+b('Riwayat penyakit bawaan',d.bawaan)+b('Kelainan Pada organ vital',d.organ))}<p><b>METODE SUNAT</b></p>${tb(b('Metode',k.metodesunat))}<p>Dengan ini menyatakan memberikan persetujuan tindakan medis berupa khitan atau sunat<br>kepada : <b>${esc(k.nama)}</b><br>saya memahami perlunya dan manfaat dari tindakan khitan/sunat termasuk resiko dan komplikasi dari tindakan sesuai dengan yang dijelaskan kepada saya dan bersedia tidak menuntut/menggugat operator akibat tindakan resiko yang mungkin ditimbulkan.<br>Demikian surat ini saya/kami tanda tangani dan memberikan persetujuan tanpa adanya paksaan dari manapun</p><p>yang membuat<br>Garut, ${new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}</p>`;
+}
+function tampilSurat(k,d){
+  const ttd=(j,img,n)=>`<div><b>${j}</b><br><img src="${img}"><br>${esc(n)}</div>`;
+  const html=`<div class="surat">${naskahSurat(k,d)}<div class="ttd">${ttd('Pernyataan',d.ttd1,d.keluarga)}${ttd('Saksi',d.ttd2,d.saksi)}${ttd('Operator Sunat',d.ttd3,d.operator)}</div></div>`;
+  let c=$('#cetak');if(!c){c=document.createElement('div');c.id='cetak';document.body.appendChild(c)}c.innerHTML=html;
+  $('#isi').innerHTML=`<p><button onclick="window.print()">🖨️ Cetak</button> <button onclick="buka('khitan')">Selesai</button></p>${html}`;
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>buka(b.dataset.p));
+setInterval(()=>$('#jam').textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}),1000);
+if(sesi)mulai();
+// ===== BARU: PERAWATAN LUKA =====
+const JENIS=['Luka Post Operasi','Luka Diabetes Mellitus (DM)','Luka Trauma / Kecelakaan','Luka Bakar','Luka Dekubitus','Luka Infeksi / Abses','Luka Kronis','Luka Lainnya'];
+const KONDISI=['Nekrotik / jaringan mati','Terdapat pus / nanah','Eksudat banyak','Eksudat sedang','Eksudat sedikit','Jaringan granulasi','Luka mulai membaik','Luka bersih / kering','Luka menutup','Kondisi lainnya'];
+const panelLuka='<div class="full"><label>PERAWATAN LUKA<select name="lk" onchange="pilihLuka(this.value)"><option value="">Tidak</option><option value="Ya">Ya</option></select></label><div id="luka"></div></div>';
+const pil=(f,label,a)=>`<label>${label}<select data-f="${f}" onchange="aturLuka(this)" required>${a.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
+const isian=(f,label,attr='')=>`<label>${label}<input data-f="${f}" ${attr}></label>`;
+const blokLuka=()=>`<div class="card lk"><div style="display:grid;gap:8px"><label>Episode<select data-f="tipe" onchange="aturLuka(this)"><option value="baru">Luka baru</option><option value="lama">Luka lama</option></select></label><label hidden>Pilih luka lama<select data-f="id" onchange="aturLuka(this)"></select></label>
+${pil('jenis','Jenis luka',[['','- pilih -'],...JENIS.map(v=>[v,v])])}${isian('lokasi','Lokasi luka','list="lokasi" required')}
+<div><label>Kondisi luka</label><div class="chips">${KONDISI.map(v=>`<label><input type="checkbox" value="${v}"><span>${v}</span></label>`).join('')}</div></div>
+${isian('catatan','Catatan kondisi / evaluasi')}${isian('foto','Foto luka','type="file" accept="image/*"')}
+${pil('interval','Kontrol berikutnya',[['','- pilih -'],...[1,2,3,4].map(n=>[n,n+' hari']),['manual','Manual (pilih tanggal)'],['selesai','Luka selesai, tanpa kontrol']])}
+<label hidden>Tanggal kontrol<input data-f="tanggal" type="date" onchange="aturLuka(this)"></label><p class="info"></p>
+<button type="button" onclick="this.closest('.lk').remove()">Hapus luka ini</button></div></div>`;
+function pilihLuka(v){$('#luka').innerHTML=v?`${isian('petugas','Nama petugas','name="petugas" required')}<datalist id="lokasi">${['Kaki kanan','Kaki kiri','Telapak kaki','Tumit','Tangan','Perut','Punggung'].map(x=>`<option value="${x}">`).join('')}</datalist><div id="daftarLuka"></div><button type="button" onclick="tambahLuka()">+ Tambah luka</button>`:'';if(v)tambahLuka()}
+function tambahLuka(){$('#daftarLuka').insertAdjacentHTML('beforeend',blokLuka());isiEpisode()}
+function isiEpisode(){const f=$('#fu');if(!f)return;const k=rapi(f.elements.nama.value)+'|'+rapi(f.elements.alamat.value),a=(DB.luka||[]).filter(x=>x.k===k);
+  document.querySelectorAll('.lk [data-f=id]').forEach(s=>{const v=s.value;s.innerHTML=(a.length?'<option value="">- pilih luka -</option>':'')+a.map(x=>`<option value="${esc(x.id)}">${esc(x.jenis+' · '+x.lokasi)} (${esc(x.rm)}, kontrol ${esc(x.kontrol)})</option>`).join('')+`<option value="-">${a.length?'Tidak ada di daftar':'Belum ada catatan'}, isi manual</option>`;if(a.some(x=>x.id===v))s.value=v;aturLuka(s)})}
+function aturLuka(el){const b=el.closest('.lk'),g=f=>b.querySelector(`[data-f=${f}]`);
+  const lama=g('tipe').value==='lama',id=g('id'),pakai=lama&&id.value&&id.value!=='-';id.parentElement.hidden=!lama;id.required=lama;
+  ['jenis','lokasi'].forEach(f=>{g(f).parentElement.hidden=pakai;g(f).required=!pakai});
+  const i=g('interval').value,t=g('tanggal'),awal=$('#fu').elements.tanggal.value;t.parentElement.hidden=i!=='manual';t.required=i==='manual';t.min=awal;
+  const d=new Date((i==='manual'?t.value:awal)+'T12:00:00');if(+i)d.setDate(d.getDate()+ +i);
+  b.querySelector('.info').textContent=(+i||(i==='manual'&&t.value))?'Kontrol: '+d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):''}
+async function ambilLuka(){const out=[];
+  for(const b of document.querySelectorAll('.lk')){const x={};b.querySelectorAll('[data-f]').forEach(e=>x[e.dataset.f]=e.value);
+    if(x.tipe!=='lama'||x.id==='-')x.id='';
+    x.kondisi=[...b.querySelectorAll('[type=checkbox]:checked')].map(c=>c.value).join(', ');if(!x.kondisi){toast('Pilih kondisi luka');return null}
+    const file=b.querySelector('[data-f=foto]').files[0];x.foto=file?await kecil(file):'';out.push(x)}
+  if(!out.length){toast('Isi data luka atau pilih Tidak');return null}
+  return out}
+// ===== BARU: CETAK DAFTAR BELANJA OBAT (stok habis dan ≤ 10) =====
+function daftarBelanja(){
+  const sisa=o=>o.sisastok===''?o.stokawal-o.stokkeluar:+o.sisastok;
+  const beli=DB.obat.filter(o=>sisa(o)<=10).sort((a,b)=>sisa(a)-sisa(b));
+  if(!beli.length)return toast('Stok aman, belum ada obat yang perlu dibeli');
+  const tgl=new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+  const html=`<div class="surat belanja"><style>.surat.belanja table{table-layout:auto}.surat.belanja th,.surat.belanja td{width:auto;border:1px solid #000;padding:6px;text-align:left}.surat.belanja tr{break-inside:avoid}</style>
+  <div class="tengah"><img src="${LOGO}" alt="KidsCare" style="width:150px"><h3>DAFTAR BELANJA OBAT</h3><p>Rumah Sunat Kids Care &amp; BPM Chindy Sri Subagja, Amd.Keb<br>Tanggal: ${tgl}</p></div>
+  <table><thead><tr><th>No</th><th>Nama Obat</th><th>Jenis</th><th>Sisa Stok</th><th>Keterangan</th><th>Jumlah Beli</th><th class="layar"></th></tr></thead><tbody>${beli.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.namaobat)}</td><td>${esc(o.jenis)}</td><td>${sisa(o)}</td><td>${sisa(o)<=0?'Habis':'Menipis'}</td><td>${kotak('Jumlah')}</td>${hapusBaris}</tr>`).join('')}</tbody></table>
+  <div style="margin:32px 0 0 auto;width:240px;text-align:center;break-inside:avoid">Salam hormat kami,<br><br><br><br><b>Chindy Sri Subagja, Amd.Keb</b><br>Rumah Sunat Kids Care</div></div>`;
+  let c=$('#cetak');if(!c){c=document.createElement('div');c.id='cetak';document.body.appendChild(c)}c.innerHTML=html;
+  $('#judul').textContent='Daftar Belanja Obat';
+  $('#isi').innerHTML=`<p><button onclick="salinBelanja();window.print()">🖨️ Cetak / Simpan PDF</button> <button onclick="buka('obat')">Kembali</button></p><div class="gulir">${html}</div><p><button type="button" onclick="tambahBelanja()">+ Tambah obat lain</button></p>`;
+}
+const kotak=t=>`<input aria-label="${t}" placeholder="..." style="min-width:70px;padding:6px">`;
+const hapusBaris='<td class="layar"><button type="button" title="Hapus dari daftar" onclick="this.closest(\'tr\').remove();nomori()">×</button></td>';
+function nomori(){document.querySelectorAll('#isi .belanja tbody tr').forEach((r,i)=>r.cells[0].textContent=i+1)}
+function tambahBelanja(){$('#isi .belanja tbody').insertAdjacentHTML('beforeend',`<tr><td></td>${['Nama obat','Jenis','Sisa stok','Keterangan','Jumlah'].map(t=>`<td>${kotak(t)}</td>`).join('')}${hapusBaris}</tr>`);nomori()}
+// salin isian layar ke lembar cetak (kotak isian jadi teks, tombol hapus dibuang)
+function salinBelanja(){const asal=$('#isi .belanja');if(!asal)return;const c=asal.cloneNode(true),isi=asal.querySelectorAll('input');
+  c.querySelectorAll('input').forEach((el,i)=>el.replaceWith(isi[i].value));c.querySelectorAll('.layar').forEach(e=>e.remove());$('#cetak').replaceChildren(c)}
+addEventListener('beforeprint',salinBelanja);
