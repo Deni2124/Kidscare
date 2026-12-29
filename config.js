@@ -1,2 +1,2 @@
 // Tempel alamat Apps Script kamu (yang berakhiran /exec) di antara tanda petik
-const API_URL = 'https://script.google.com/macros/s/AKfycbz6x93lUWg9ARgn3h5HoCXKCkrBIRKcK26wB6YXPv8ueDBM-4ZgNGUw_LATeL9yKLapGA/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyi3bwrtLYun3yESVrO6w78YrSLIA9FeKzdf2oeNEEz5QTQUOJBtJzhmmmL0-ED9bGsEQ/exec';
