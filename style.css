@@ -32,23 +32,3 @@ canvas{border:2px dashed var(--g);border-radius:12px;width:100%;height:140px;tou
 .wa{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:10px;font-size:12px;font-weight:600;background:var(--bg)}.wa.ok{background:var(--g);color:#fff}.wa.no{background:#c0392b;color:#fff}
 .cari{position:relative;min-width:0}.hasil{position:absolute;left:0;right:0;top:100%;z-index:5;max-height:260px;overflow-y:auto;background:#fff;border:1px solid var(--g);border-radius:12px;box-shadow:0 8px 20px #04565a33}.hasil button{display:block;width:100%;text-align:left;background:#fff;color:var(--t);border-radius:0;font-weight:400}.hasil button:hover{background:var(--l)}.hasil p{margin:0;padding:10px 14px}
 @media(max-width:500px){.obat .cari{grid-column:1/-1}}
-
-/* ===== Tampilan mengikuti referensi Stitch ===== */
-#app{grid-template-columns:80px minmax(0,1fr) 280px}
-nav{border-right:1px solid #e3ece8;position:sticky;top:0;height:100vh}
-nav button{position:relative;border-radius:16px;padding:10px 0;font-size:11px;color:#4b6b68}
-nav button svg{width:22px;height:22px;display:block;margin:0 auto 3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav button.on{background:var(--bg);color:var(--d)}
-nav button.on::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:4px;background:var(--d)}
-aside{background:linear-gradient(#033f42,#04565A 50%,#5BB98B)}
-.jam{border:1px solid #ffffff40}
-#stat div{border-radius:18px;padding:16px 18px;box-shadow:0 6px 16px #04565a14}
-.card{border:1px solid #e0ebe6;border-radius:16px;padding:16px;box-shadow:0 4px 14px #04565a0f}
-input,select,textarea{min-height:44px;background:#f8fbfa}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--g);outline-offset:1px}
-button{min-height:42px;touch-action:manipulation;transition:transform .08s,filter .15s}
-button:active{transform:scale(.97)}button:hover{filter:brightness(1.08)}
-#login{margin-top:6vh;background:#fff;border-radius:24px;box-shadow:0 12px 36px #04565a1f}
-@media(max-width:800px){nav{position:fixed;top:auto;height:auto;padding-bottom:calc(6px + env(safe-area-inset-bottom));border-top:1px solid #e3ece8}
-nav button{flex:1;width:auto}nav button.on::before{left:25%;right:25%;top:0;bottom:auto;width:auto;height:3px}
-#app{padding-bottom:calc(80px + env(safe-area-inset-bottom))}input,select,textarea{font-size:16px}}
