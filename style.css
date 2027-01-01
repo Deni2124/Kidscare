@@ -1,4 +1,3 @@
-
 :root{--d:#04565A;--g:#5BB98B;--l:#E2F396;--bg:#EDF6F1;--t:#0F2E2E}
 *{box-sizing:border-box;font-family:'Kumbh Sans',sans-serif}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--t)}
@@ -32,3 +31,5 @@ canvas{border:2px dashed var(--g);border-radius:12px;width:100%;height:140px;tou
 .wa{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:10px;font-size:12px;font-weight:600;background:var(--bg)}.wa.ok{background:var(--g);color:#fff}.wa.no{background:#c0392b;color:#fff}
 .cari{position:relative;min-width:0}.hasil{position:absolute;left:0;right:0;top:100%;z-index:5;max-height:260px;overflow-y:auto;background:#fff;border:1px solid var(--g);border-radius:12px;box-shadow:0 8px 20px #04565a33}.hasil button{display:block;width:100%;text-align:left;background:#fff;color:var(--t);border-radius:0;font-weight:400}.hasil button:hover{background:var(--l)}.hasil p{margin:0;padding:10px 14px}
 @media(max-width:500px){.obat .cari{grid-column:1/-1}}
+@media(max-width:800px){nav button{flex:1;min-width:0;padding:8px 2px;font-size:13px}}
+body.memuat::after{content:"Memuat…";position:fixed;top:8px;right:8px;z-index:9;background:var(--d);color:#fff;border-radius:10px;padding:6px 12px}
