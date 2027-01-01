@@ -35,12 +35,12 @@ const barisObat=()=>`<div class="obat"><div class="cari"><label>Obat<input type=
 function cariObat(i){const c=i.closest('.cari'),box=c.querySelector('.hasil'),dipilih=c.querySelector('[name=o]').value;
   const kata=dipilih?[]:i.value.toLowerCase().split(/\s+/).filter(Boolean);
   const hasil=DB.obat.filter(o=>kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k)));
-  box.innerHTML=hasil.map(o=>`<button type="button" data-n="${esc(o.namaobat)}" data-j="${esc(o.jenis)}" onclick="pilihObat(this)">${esc(labelObat(o))}</button>`).join('')||'<p>Obat tidak ditemukan</p>';box.hidden=false}
+  box.innerHTML=hasil.map(o=>`<button type="button" data-n="${esc(o.namaobat)}" data-j="${esc(o.jenis)}" onclick="pilihObat(this)" ${sisaObat(o)<=0?'disabled style="color:#C0392B;cursor:not-allowed"':''}>${esc(o.namaobat+' · '+o.jenis)} ${sisaObat(o)<=0?'<b>(KOSONG)</b>':'(sisa '+sisaObat(o)+')'}</button>`).join('')||'<p>Obat tidak ditemukan</p>';box.hidden=false}
 function ketikObat(i){const c=i.closest('.cari'),t=i.value.trim().toLowerCase(),m=DB.obat.filter(x=>x.namaobat.trim().toLowerCase()===t),o=m.length===1?m[0]:null;
-  c.querySelector('[name=o]').value=o?o.namaobat+'\t'+o.jenis:'';i.setCustomValidity(t&&!o?'Pilih obat dari daftar':'');
+  const kosong=o&&sisaObat(o)<=0;c.querySelector('[name=o]').value=o&&!kosong?o.namaobat+'\t'+o.jenis:'';i.setCustomValidity(kosong?'Stok obat kosong, pilih obat lain':t&&!o?'Pilih obat dari daftar':'');ketStok(c.closest('.obat'),kosong?o:null);
   cariObat(i);if(o)c.querySelector('.hasil').hidden=false}
 function pilihObat(b){const c=b.closest('.cari'),i=c.querySelector('input[type=search]'),o=DB.obat.find(x=>x.namaobat===b.dataset.n&&x.jenis===b.dataset.j);
-  c.querySelector('[name=o]').value=o.namaobat+'\t'+o.jenis;i.value=labelObat(o);i.setCustomValidity('');c.querySelector('.hasil').hidden=true}
+  if(sisaObat(o)<=0)return toast('Stok '+o.namaobat+' kosong, pilih obat lain');c.querySelector('[name=o]').value=o.namaobat+'\t'+o.jenis;i.value=labelObat(o);i.setCustomValidity('');c.querySelector('.hasil').hidden=true;ketStok(c.closest('.obat'))}
 function tombolObat(e,i){const box=i.closest('.cari').querySelector('.hasil');
   if(e.key==='Enter'){e.preventDefault();const b=box.querySelector('button');if(!box.hidden&&b&&i.value.trim())pilihObat(b)}
   if(e.key==='Escape'){e.preventDefault();box.hidden=true}}
@@ -63,7 +63,7 @@ function dasbor(){
   <div class="card donatbox"><div class="donat" style="background:${u+kh?`conic-gradient(var(--d) ${pu}%,var(--g) 0)`:'var(--bg)'}"><span>${u+kh}<small>kunjungan</small></span></div><div><p>🟦 Umum: <b>${u}</b> (${pu}%)</p><p>🟩 Khitan: <b>${kh}</b> (${u+kh?100-pu:0}%)</p></div></div>`;
 }
 const statusWa=v=>{if(!v)return '<br><span class="wa">Status WA: -</span>';const ok=String(v).trim().toUpperCase()==='TERKIRIM';return `<br><span class="wa ${ok?'ok':'no'}">Status WA: ${ok?'Terkirim':'Tidak terkirim'}</span>`};
-const kartu=(p,r)=>{const id=esc(r.id||'row:'+r._row);return `<div class="card"><b>${esc(r.nama)}</b> · ${esc(r.tanggalkunjungan)}<br>${esc((p==='umum'?[r.diagnosamedis,r.diagnosakebidanan,r.resep]:[r.metodesunat,r.obatyangdiberikan,r.statuswa&&'WA: '+r.statuswa]).filter(Boolean).join(' · '))}${p==='umum'?tandaKunjungan(r)+statusWa(r.statuswa):''}${tandaConsent(p,r)}${p==='umum'?`<br><button data-id="${id}" onclick="consentUmum(DB.umum.find(x=>(x.id||'row:'+x._row)===this.dataset.id))">Informed consent</button>`:''}${p==='khitan'?`<br><select data-id="${id}" onchange="status(this)">${['Belum sunat','Sudah sunat'].map(v=>`<option ${String(r.keterangan).toLowerCase()===v.toLowerCase()?'selected':''}>${v}</option>`).join('')}</select><button data-id="${id}" onclick="beri(this.dataset.id)">Beri obat</button> <button data-id="${id}" onclick="consent(DB.khitan.find(x=>(x.id||'row:'+x._row)===this.dataset.id))">Informed consent</button>`:''}${tombolHapus(p,id,r)}</div>`};
+const kartu=(p,r)=>{const id=esc(r.id||'row:'+r._row);return `<div class="card"><b>${esc(r.nama)}</b> · ${esc(r.tanggalkunjungan)}<br>${esc((p==='umum'?[r.diagnosamedis,r.diagnosakebidanan,r.resep]:[r.metodesunat,r.obatyangdiberikan,r.statuswa&&'WA: '+r.statuswa]).filter(Boolean).join(' · '))}${p==='umum'?tandaKunjungan(r)+statusWa(r.statuswa):''}${tandaConsent(p,r)}${p==='umum'?`<br><button data-id="${id}" onclick="consentUmum(DB.umum.find(x=>(x.id||'row:'+x._row)===this.dataset.id))">Informed consent</button>`:''}${p==='khitan'?`<br><select data-id="${id}" onchange="status(this)">${['Belum sunat','Sudah sunat'].map(v=>`<option ${String(r.keterangan).toLowerCase()===v.toLowerCase()?'selected':''}>${v}</option>`).join('')}</select><button data-id="${id}" onclick="beri(this.dataset.id)">Beri obat</button> <button data-id="${id}" onclick="consent(DB.khitan.find(x=>(x.id||'row:'+x._row)===this.dataset.id))">Informed consent</button>`:''}${tombolEdit(p,id)}${tombolHapus(p,id,r)}</div>`};
 const antre=(aksi,d)=>{d.uid=Date.now()+'-'+Math.random().toString(36).slice(2);try{localStorage.setItem('q',JSON.stringify(baca('q',[]).concat({aksi,d})))}catch(e){alert('Memori HP penuh, data BELUM tersimpan. Online-kan dulu atau kurangi foto.');return false}toast('Masuk antrean kirim');sinkron()};
 const ambilObat=f=>{const x=new FormData(f),q=x.getAll('q'),d=x.getAll('d');return x.getAll('o').map((v,i)=>{const[nama,jenis]=v.split('\t');return{nama,jenis,qty:q[i]||1,dosis:d[i]}}).filter(o=>o.nama)};
 function beri(id){$('#isi').innerHTML=`<form id="fo">${obatRow()}<button>Simpan obat</button><button type="button" onclick="buka('khitan')">Batal</button></form>`;
@@ -82,12 +82,12 @@ function pilihan(n,list){const i=$(`#isi [name=${n}]`);if(!i)return;
   i.parentElement.outerHTML=`<label>${i.parentElement.firstChild.textContent}<select name="${n}" required>${['',...list].map(v=>`<option value="${v}">${v||'- pilih -'}</option>`).join('')}</select></label>`}
 const ADA=['ADA','TIDAK ADA'];
 function editObat(row){const o=DB.obat.find(x=>x._row===row);
-  $('#isi').innerHTML=`<form id="fe">${input('nama*:Nama obat,jenis:Jenis,awal*:Stok awal:number,keluar*:Stok keluar:number')}<button>Simpan perubahan</button><button type="button" onclick="buka('obat')">Batal</button></form><p>Sisa stok dihitung otomatis: stok awal dikurangi stok keluar.</p>`;
+  $('#isi').innerHTML=`<form id="fe">${input('nama*:Nama obat,jenis:Jenis,awal:Stok awal:number,keluar:Stok keluar:number')}<button>Simpan perubahan</button><button type="button" onclick="buka('obat')">Batal</button></form><p>Sisa stok = stok awal dikurangi stok keluar. Kosongkan <b>Stok awal</b> untuk membuat stok habis (0). Kalau stok awal lebih kecil dari stok keluar, stok keluar direset ke 0.</p>`;
   const f=$('#fe');f.nama.value=o.namaobat;f.jenis.value=o.jenis;f.awal.value=o.stokawal;f.keluar.value=o.stokkeluar||0;
   f.onsubmit=e=>{e.preventDefault();antre('obatedit',{...Object.fromEntries(new FormData(f)),row,lama:o.namaobat});buka('obat')}}
 let kataObat='';
-function cariTabel(){kataObat=$('#cariTabel').value;const t=kataObat.trim().toLowerCase(),kata=t.split(/\s+/).filter(Boolean),baris=document.querySelectorAll('.tabel tbody tr');
-  let n=0;DB.obat.forEach((o,i)=>{const ada=kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k));baris[i].hidden=!ada;if(ada)n++});
+function cariTabel(){tombolSaring();kataObat=$('#cariTabel').value;const t=kataObat.trim().toLowerCase(),kata=t.split(/\s+/).filter(Boolean),baris=document.querySelectorAll('.tabel tbody tr');
+  let n=0;DB.obat.forEach((o,i)=>{const ada=kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k))&&SARING[filterObat][1](sisaObat(o));baris[i].hidden=!ada;if(ada)n++});
   const sama=DB.obat.filter(o=>o.namaobat.trim().toLowerCase()===t);
   $('#infoCari').textContent=!t?'':sama.length?'Nama ini sudah ada, jenis: '+sama.map(o=>o.jenis||'-').join(', ')+'. Tambahkan hanya jika jenisnya berbeda.':n?n+' obat mirip ditemukan.':'Belum ada obat itu, silakan tambahkan lewat form di atas.'}
 let kataPasien='';
@@ -113,14 +113,14 @@ function cekPasien(){isiEpisode();const f=$('#fu'),nama=rapi(f.elements.nama.val
   if(pas)return isiPasien(pas,false);
   el.hidden=!sama.length;el.innerHTML=sama.length?'Nama ini sudah pernah periksa. Ketuk jika orangnya sama:<div class="hasil" style="position:static">'+sama.map(p=>tombolPasien(p,DB.pasien.indexOf(p))).join('')+'</div>':''}
 const tandaKunjungan=r=>{const p=(DB.pasien||[]).find(x=>x.k===r.kunci);return p?`<br><span class="wa">Kunjungan ke-${r.ke}</span>${p.jumlah>=SERING?' <span class="wa ok">⭐ Pasien sering ('+p.jumlah+'x)</span>':''}`:''};
-function buka(p){matikanKamera();hal=p;
+function buka(p){tambahanStok.clear();matikanKamera();hal=p;
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
   $('#judul').textContent={dash:'Dashboard',umum:'Kunjungan Pasien Umum',khitan:'Kunjungan Khitan',obat:'Informasi Obat',set:'Pengaturan'}[p];
   const hari=new Date().toLocaleDateString('en-CA'),n=a=>a.filter(x=>String(x.tanggalkunjungan).includes(hari)).length;
   $('#stat').innerHTML=`<div>Umum hari ini<b>${n(DB.umum)}</b></div><div>Khitan hari ini<b>${n(DB.khitan)}</b></div><div>Stok ≤ 10<b>${DB.obat.filter(o=>+o.sisastok<=10).length}</b></div>`;
   if(p==='dash')return dasbor();
   if(p==='obat'){const K={id:'ID',namaobat:'NAMA OBAT',jenis:'JENIS',stokawal:'STOK AWAL',stokkeluar:'STOK KELUAR',sisastok:'SISA STOK'};
-    $('#isi').innerHTML=`<p><button type="button" onclick="pindaiObat()">📷 Scan QR / barcode obat</button></p><div id="wadahPindai"></div><form id="fb" onsubmit="simpan(event)"><input type="hidden" name="qr">${input('nama*:Nama obat,jenis:Jenis,awal*:Stok awal:number')}<button class="full">Tambah obat</button></form><p><button type="button" onclick="daftarBelanja()">🖨️ Cetak daftar belanja</button></p><label>Cari obat<input id="cariTabel" type="search" placeholder="Ketik nama atau jenis obat..." autocomplete="off" value="${esc(kataObat)}" oninput="cariTabel()"></label><p id="infoCari"></p><div class="gulir"><table class="tabel"><thead><tr>${Object.values(K).map(t=>`<th>${t}</th>`).join('')}<th></th></tr></thead><tbody>${DB.obat.map(o=>`<tr class="${+o.sisastok<=10?'tipis':''}">${Object.keys(K).map(k=>`<td>${esc(o[k])}</td>`).join('')}<td>${sesi.role==='owner'?`<button onclick="editObat(${o._row})">Edit</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">Belum ada obat</td></tr>'}</tbody></table></div>`;return cariTabel()}
+    $('#isi').innerHTML=`<p><button type="button" onclick="pindaiObat()">📷 Scan QR / barcode obat</button></p><div id="wadahPindai"></div><form id="fb" onsubmit="simpan(event)"><input type="hidden" name="qr">${input('nama*:Nama obat,jenis:Jenis,awal:Stok awal:number')}<button class="full">Tambah obat</button></form><p><button type="button" onclick="daftarBelanja()">🖨️ Cetak daftar belanja</button></p><label>Cari obat<input id="cariTabel" type="search" placeholder="Ketik nama atau jenis obat..." autocomplete="off" value="${esc(kataObat)}" oninput="cariTabel()"></label><p id="saringStok"></p><p id="infoCari"></p><div class="gulir"><table class="tabel"><thead><tr>${Object.values(K).map(t=>`<th>${t}</th>`).join('')}<th></th></tr></thead><tbody>${DB.obat.map(o=>`<tr class="${+o.sisastok<=10?'tipis':''}">${Object.keys(K).map(k=>`<td>${esc(o[k])}${k==='namaobat'&&sisaObat(o)<=0?' <span class="wa no">KOSONG</span>':''}</td>`).join('')}<td style="white-space:nowrap"><button type="button" onclick="tambahStokObat(${o._row})">+ Stok</button> ${sesi.role==='owner'?`<button onclick="editObat(${o._row})">Edit</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">Belum ada obat</td></tr>'}</tbody></table></div>`;return cariTabel()}
   if(p==='set'){$('#isi').innerHTML=`<form id="fs" onsubmit="atur(event)"><label class="full">Token Fonnte<input name="fonnte" type="text" autocomplete="off" spellcheck="false" placeholder="Memuat token..." disabled></label><label class="full">Sandi Owner baru<input name="pw" type="password"></label><button>Simpan</button></form><p>Kosongkan kolom token lalu Simpan untuk menghapusnya.</p>`;return muatToken()}
   $('#isi').innerHTML=(p==='umum'?`<div class="cari"><label>Cari pasien lama<input id="cariUmum" type="search" placeholder="Ketik nama atau alamat..." autocomplete="off" value="${esc(kataUmum)}" oninput="cariUmum()"></label><div class="hasil" id="hasilUmum" hidden></div></div>`:'')+`<form ${p==='umum'?'id="fu" ':''}onsubmit="simpan(event)">${p==='umum'?'<p class="full card" id="catatan" hidden></p>':''}${input(F[p])}${p==='umum'?panelLuka:opsi('ket','Keterangan',['Belum sunat','Sudah sunat'])+'<label>Foto<input type="file" name="gambar" accept="image/*"></label><a class="full" target="_blank" href="https://docs.google.com/forms/d/e/1FAIpQLSeThtsTlJfP8I2YNTpm6Z1WtQo6QhD9PfG176NjyG8VMPezOQ/viewform">Buka Google Form pendaftaran</a>'}${obatRow()}<button class="full">Simpan</button></form>`+(p==='khitan'?`<label>Cari nama pasien<input id="cariPasien" type="search" placeholder="Ketik nama pasien..." autocomplete="off" value="${esc(kataPasien)}" oninput="cariPasien()"></label><p id="infoPasien"></p>`:'')+DB[p].map(r=>kartu(p,r)).join('');
   const t=$('[name=tanggal]');if(t)t.value=hari;
@@ -238,7 +238,7 @@ $('#net').insertAdjacentHTML('afterend','<p><button type="button" onclick="sinkr
 function lihatAntrean(){
   const q=baca('q',[]),x=baca('ditolak',[]),nama=a=>esc(a.d.nama||a.aksi)+' · '+esc(a.aksi)+(a.d.tanggal?' · '+esc(a.d.tanggal):'');
   $('#judul').textContent='Antrean';
-  $('#isi').innerHTML=`<div id="antrean">${daftarTahan()}<h3>Menunggu terkirim (${q.length})</h3>${q.map((a,i)=>`<div class="card">${nama(a)} <button onclick="hapusAntrean('${a.d.uid}')">Hapus</button>${a.aksi==='umum'?`<br><button onclick="tarik('q','${a.d.uid}')">Ubah obat</button> <button onclick="consentUmum(baca('q',[])[${i}]?.d||{})">Informed consent</button>`:''}</div>`).join('')||'<p>Kosong</p>'}<h3>Ditolak (${x.length})</h3>${x.map((a,i)=>`<div class="card">${nama(a)}<br>${a.aksi==='umum'?`<button onclick="tarik('ditolak','${a.d.uid}')">Ubah obat</button> `:''}<button onclick="ulangi(${i})">Kirim ulang</button> <button onclick="buang(${i})">Hapus</button></div>`).join('')||'<p>Kosong</p>'}</div>`;
+  $('#isi').innerHTML=`<div id="antrean">${daftarTahan()}<h3>Menunggu terkirim (${q.length})</h3>${q.map((a,i)=>`<div class="card">${nama(a)} <button onclick="hapusAntrean('${a.d.uid}')">Hapus</button>${a.aksi==='umum'||a.aksi==='khitan'?` <button onclick="editAntrean('q','${a.d.uid}')">Edit data</button>`:''}${a.aksi==='umum'?`<br><button onclick="tarik('q','${a.d.uid}')">Ubah obat</button> <button onclick="consentUmum(baca('q',[])[${i}]?.d||{})">Informed consent</button>`:''}</div>`).join('')||'<p>Kosong</p>'}<h3>Ditolak (${x.length})</h3>${x.map((a,i)=>`<div class="card">${nama(a)}<br>${a.aksi==='umum'?`<button onclick="tarik('ditolak','${a.d.uid}')">Ubah obat</button> `:''}<button onclick="ulangi(${i})">Kirim ulang</button> <button onclick="buang(${i})">Hapus</button></div>`).join('')||'<p>Kosong</p>'}</div>`;
 }
 function ulangi(i){const x=baca('ditolak',[]),a=x.splice(i,1)[0];if(!a)return;tulis('q',baca('q',[]).concat(a));tulis('ditolak',x);lihatAntrean();sinkron()}
 function buang(i){const x=baca('ditolak',[]);x.splice(i,1);tulis('ditolak',x);lihatAntrean()}
@@ -279,7 +279,7 @@ ${f('kota','Kota','GARUT','required')}${f('tanggal','Tanggal',new Date().toLocal
 const obatSama=(o,x)=>o.namaobat===x.nama&&(x.jenis===undefined||o.jenis===x.jenis);
 function sisaObat(o){ // stok dikurangi yang masih menunggu di antrean
   const s=o.sisastok===''?o.stokawal-o.stokkeluar:+o.sisastok;
-  return s-baca('q',[]).reduce((n,a)=>n+(a.d.obat||[]).filter(x=>obatSama(o,x)).reduce((m,x)=>m+ +x.qty,0),0);
+  return s+(tambahanStok.get(o.namaobat+'|'+o.jenis)||0)-baca('q',[]).reduce((n,a)=>n+(a.d.obat||[]).filter(x=>obatSama(o,x)).reduce((m,x)=>m+ +x.qty,0),0);
 }
 function cekStok(form,d){
   $('#stokKosong')?.remove();
@@ -321,7 +321,7 @@ function simpanTahan(d){d.uid=d.uid||Date.now()+'-'+Math.random().toString(36).s
   try{localStorage.setItem('tahan',JSON.stringify(baca('tahan',[]).filter(x=>x.uid!==d.uid).concat(d)))}catch(e){alert('Memori HP penuh, data BELUM tersimpan.');return false}
   toast('Tersimpan di antrean, belum dikirim');return true}
 const resepTeks=d=>(d.obat||[]).map(o=>o.nama+' x'+o.qty).concat(d.obatTulis||[]).join(', ')||'belum ada obat';
-const daftarTahan=()=>{const t=baca('tahan',[]);return `<h3>Perlu ganti obat (${t.length})</h3>${t.map(d=>`<div class="card"><b>${esc(d.nama)}</b> · ${esc(d.tanggal)}<br>HP: ${esc(d.hp||'-')}<br>Resep: ${esc(resepTeks(d))}<br><button onclick="ubahObat('${d.uid}')">Ubah obat & kirim</button> <button onclick="hapusTahan('${d.uid}')">Hapus</button></div>`).join('')||'<p>Kosong</p>'}`};
+const daftarTahan=()=>{const t=baca('tahan',[]);return `<h3>Perlu ganti obat (${t.length})</h3>${t.map(d=>`<div class="card"><b>${esc(d.nama)}</b> · ${esc(d.tanggal)}<br>HP: ${esc(d.hp||'-')}<br>Resep: ${esc(resepTeks(d))}<br><button onclick="ubahObat('${d.uid}')">Ubah obat & kirim</button> <button onclick="hapusTahan('${d.uid}')">Hapus</button> <button onclick="editAntrean('tahan','${d.uid}')">Edit data</button></div>`).join('')||'<p>Kosong</p>'}`};
 function hapusTahan(uid){if(!confirm('Hapus data pasien ini dari antrean?'))return;tulis('tahan',baca('tahan',[]).filter(x=>x.uid!==uid));lihatAntrean()}
 // pindahkan dari antrean kirim atau daftar ditolak agar bisa diubah tanpa ikut terkirim
 function tarik(dari,uid){const a=baca(dari,[]),i=a.findIndex(x=>x.d.uid===uid);
@@ -347,7 +347,7 @@ function tandaConsent(p,r){
 }
 const tombolHapus=(p,id,r)=>sesi.role==='owner'?` <button type="button" style="background:#C0392B" data-id="${id}" data-p="${p}" onclick="hapusPasien(this)">Hapus data</button>`:'';
 function hapusPasien(b){const p=b.dataset.p,id=b.dataset.id,i=DB[p].findIndex(x=>(x.id||'row:'+x._row)===id),r=DB[p][i];
-  if(!r||!confirm('Hapus data '+r.nama+'? Data juga hilang dari sheet di spreadsheet.'))return;
+  if(!r||!confirm('Hapus data '+r.nama+'? Data juga hilang dari sheet di spreadsheet, dan stok obat pada resepnya dikembalikan.'))return;
   if(antre('hapuspasien',{jenis:p,id,nama:r.nama})===false)return;DB[p].splice(i,1);tulis('db',DB);buka(p)}
 function hapusAntrean(uid){const q=baca('q',[]),i=q.findIndex(a=>a.d.uid===uid);
   if(i<0||(i===0&&sibuk))return toast('Data sedang atau sudah terkirim');
@@ -379,4 +379,59 @@ function hasilPindai(teks){
 }
 
 // Dijalankan paling akhir, setelah semua fitur siap
+
+// ===== BARU: KETERANGAN STOK DI BARIS OBAT =====
+function ketStok(baris,kosong){
+  if(!baris)return;let el=baris.querySelector('.ketstok');
+  if(!el){el=document.createElement('small');el.className='ketstok';el.style.cssText='grid-column:1/-1;color:#C0392B;font-weight:700';baris.appendChild(el)}
+  const[n,j]=baris.querySelector('[name=o]').value.split('\t'),o=n&&DB.obat.find(x=>obatSama(x,{nama:n,jenis:j})),q=+baris.querySelector('[name=q]').value||1;
+  el.textContent=kosong?'⚠️ '+kosong.namaobat+' KOSONG. Pilih obat lain.':o&&q>sisaObat(o)?'⚠️ Stok '+o.namaobat+' hanya '+sisaObat(o)+'. Kurangi jumlah atau pilih obat lain.':'';
+}
+addEventListener('input',e=>{if(e.target.name==='q')ketStok(e.target.closest('.obat'))});
+
+// ===== BARU: EDIT DATA PASIEN =====
+const tambahanStok=new Map(); // stok resep lama dianggap tersedia saat resep diedit
+// [kolom di sheet, nama isian di formulir, label, tipe]
+const EDIT={umum:[['nama','nama','Nama'],['alamat','alamat','Alamat'],['jeniskelamin','jk','Jenis kelamin'],['umur','umur','Umur'],['keluhan','keluhan','Keluhan'],['tanggalkunjungan','tanggal','Tanggal','date'],['tekanandarah','td','Tekanan darah'],['nadi','nadi','Nadi'],['respirasi','rr','Respirasi'],['suhu','suhu','Suhu'],['beratbadan','bb','Berat badan'],['lab','lab','Lab'],['diagnosamedis','medis','Diagnosa medis'],['diagnosakeperawatan','kep','Diagnosa keperawatan'],['diagnosakebidanan','bidan','Diagnosa kebidanan'],['pemasukan','bayar','Pemasukan'],['nohandphone','hp','No handphone']],
+khitan:[['nama','nama','Nama'],['nik','nik','NIK'],['alamat','alamat','Alamat'],['umur','umur','Umur'],['tanggalkunjungan','tanggal','Tanggal','date'],['metodesunat','metode','Metode sunat'],['alergiobat','alergi','Alergi obat'],['beratbadan','bb','Berat badan'],['nowhatsap','hp','No WhatsApp'],['paketyangdipilih','paket','Paket']]};
+function tombolEdit(p,id){return ` <button type="button" data-id="${id}" onclick="editPasien('${p}',this.dataset.id)">Edit</button>`}
+const isianEdit=(p,ambil)=>EDIT[p].map(([k,f,l,t])=>`<label>${l}<input name="${k}" type="${t||'text'}" value="${esc(ambil(k,f))}" ${k==='nama'?'required':''}></label>`).join('');
+const pecahResep=teks=>String(teks||'').replace(/\[BELUM DIBERIKAN[^\]]*\]/g,'').split(',').map(t=>t.trim().match(/^(.+) x(\d+(?:\.\d+)?)(?:\s+(\S+))?$/)).filter(Boolean)
+  .map(m=>({o:DB.obat.find(o=>o.namaobat===m[1]||o.namaobat+' ('+o.jenis+')'===m[1]),qty:+m[2],dosis:m[3]||''})).filter(x=>x.o);
+function editPasien(p,id){
+  const r=DB[p].find(x=>(x.id||'row:'+x._row)===id);if(!r)return;tambahanStok.clear();
+  const awal=k=>k==='tanggalkunjungan'?isoTgl(r[k]):String(r[k]??''),resep=p==='umum'?r.resep:r.obatyangdiberikan,bisaResep=/^(PU|KH)-/.test(r.id||'');
+  $('#judul').textContent='Edit Data Pasien';
+  $('#isi').innerHTML=`<form id="fe">${isianEdit(p,awal)}<p class="full">Resep sekarang: <b>${esc(resep||'-')}</b></p>${bisaResep?'<label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gantiResep" style="width:auto">Ganti resep (stok ikut disesuaikan)</label><div class="full" id="areaResep"></div>':''}<button class="full">Simpan perubahan</button><button type="button" class="full" onclick="buka('${p}')">Batal</button></form>`;
+  const cek=$('#gantiResep');if(cek)cek.onchange=()=>{tambahanStok.clear();const a=$('#areaResep');if(!cek.checked)return a.innerHTML='';
+    const lama=pecahResep(resep);lama.forEach(x=>{const k=x.o.namaobat+'|'+x.o.jenis;tambahanStok.set(k,(tambahanStok.get(k)||0)+x.qty)});
+    a.innerHTML=obatRow();lama.forEach((x,i)=>{if(i)$('#resep').insertAdjacentHTML('beforeend',barisObat());const b=$('#resep').lastElementChild;
+      b.querySelector('[name=o]').value=x.o.namaobat+'\t'+x.o.jenis;b.querySelector('input[type=search]').value=x.o.namaobat+' · '+x.o.jenis;b.querySelector('[name=q]').value=x.qty;b.querySelector('[name=d]').value=x.dosis})};
+  $('#fe').onsubmit=e=>{e.preventDefault();const f=e.target,ubah={};EDIT[p].forEach(([k])=>{const v=f.elements[k].value;if(v!==awal(k))ubah[k]=v});
+    const d={jenis:p,id,nama:r.nama,ubah};if(cek&&cek.checked){d.gantiObat=true;d.obat=ambilObat(f);
+      const pakai={};if(d.obat.some(x=>{const o=DB.obat.find(y=>obatSama(y,x)),k=x.nama+'|'+x.jenis;pakai[k]=(pakai[k]||0)+ +x.qty;return o&&pakai[k]>sisaObat(o)}))return toast('Stok obat tidak cukup');}
+    if(!d.gantiObat&&!Object.keys(ubah).length)return buka(p);
+    if(antre('editpasien',d)===false)return;Object.assign(r,ubah);tulis('db',DB);buka(p)};
+}
+function editAntrean(dari,uid){
+  const cari=()=>{const a=baca(dari,[]),i=a.findIndex(x=>(dari==='q'?x.d:x).uid===uid);return{a,i,d:i<0?null:dari==='q'?a[i].d:a[i],p:dari==='q'&&i>=0?a[i].aksi:'umum'}};
+  const s=cari();if(!s.d||(dari==='q'&&s.i===0&&sibuk))return toast('Data sedang atau sudah terkirim');
+  $('#judul').textContent='Edit Data Antrean';
+  $('#isi').innerHTML=`<form id="fe">${isianEdit(s.p,(k,f)=>s.d[f]??'')}<button class="full">Simpan perubahan</button><button type="button" class="full" onclick="lihatAntrean()">Batal</button></form>`;
+  $('#fe').onsubmit=e=>{e.preventDefault();const t=cari();if(!t.d||(dari==='q'&&t.i===0&&sibuk))return toast('Data sedang atau sudah terkirim');
+    EDIT[t.p].forEach(([k,f])=>t.d[f]=e.target.elements[k].value);tulis(dari,t.a);lihatAntrean();sinkron()};
+}
+// ===== BARU: FILTER STOK DAN TAMBAH STOK LANGSUNG =====
+var filterObat='semua';
+var SARING={semua:['Semua',()=>true],kosong:['Kosong',n=>n<=0],menipis:['Menipis (1-10)',n=>n>0&&n<=10],ada:['Tersedia (>10)',n=>n>10]};
+function tombolSaring(){const el=$('#saringStok');if(!el)return;
+  el.innerHTML=Object.entries(SARING).map(([k,[l,uji]])=>`<button type="button" class="pil ${k===filterObat?'on':''}" onclick="filterObat='${k}';cariTabel()">${l} (${DB.obat.filter(o=>uji(sisaObat(o))).length})</button>`).join(' ')}
+function tambahStokObat(row){
+  const o=DB.obat.find(x=>x._row===row);if(!o)return;
+  const isi=prompt('Tambah stok '+o.namaobat+' ('+o.jenis+')\nSisa sekarang: '+sisaObat(o)+'\n\nJumlah yang BARU DIBELI:');if(isi===null)return;
+  const n=Number(isi);if(!Number.isInteger(n)||n<=0)return toast('Isi angka jumlah beli, misalnya 50');
+  const lama=o.sisastok===''?o.stokawal-o.stokkeluar:+o.sisastok;
+  if(antre('obatstok',{nama:o.namaobat,jenis:o.jenis,jumlah:n})===false)return;
+  o.stokawal=(+o.stokawal||0)+n;o.sisastok=String(lama+n);tulis('db',DB);buka('obat');
+}
 if(sesi)mulai();
