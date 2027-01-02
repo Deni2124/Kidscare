@@ -207,7 +207,8 @@ async function ambilLuka(){const out=[];
 // ===== BARU: CETAK DAFTAR BELANJA OBAT (stok habis dan ≤ 10) =====
 function daftarBelanja(){
   const sisa=o=>o.sisastok===''?o.stokawal-o.stokkeluar:+o.sisastok;
-  const beli=DB.obat.filter(o=>sisa(o)<=10).sort((a,b)=>sisa(a)-sisa(b));
+  // batas belanja: Tablet 60 (6 lembar), jenis lain 2
+  const beli=DB.obat.filter(o=>sisa(o)<=(/tablet/i.test(o.jenis)?60:2)).sort((a,b)=>sisa(a)-sisa(b));
   if(!beli.length)return toast('Stok aman, belum ada obat yang perlu dibeli');
   const tgl=new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
   const html=`<div class="surat belanja"><style>.surat.belanja table{table-layout:auto}.surat.belanja th,.surat.belanja td{width:auto;border:1px solid #000;padding:6px;text-align:left}.surat.belanja tr{break-inside:avoid}</style>
