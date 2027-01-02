@@ -467,7 +467,7 @@ function halJual(){
 function saringJual(){const f=$('#fj'),box=$('#hasilJual'),kata=$('#cariJual').value.toLowerCase().split(/\s+/).filter(Boolean);
   f.elements.o.value='';f.harga.value='';
   box.innerHTML=DB.obat.map((o,i)=>[o,i]).filter(([o])=>kata.every(k=>(o.namaobat+' '+o.jenis).toLowerCase().includes(k))).map(([o,i])=>`<button type="button" ${sisaObat(o)<=0?'disabled style="color:#C0392B"':''} onclick="pilihJual(${i})">${esc(labelObat(o))}${sisaObat(o)<=0?' <b>(KOSONG)</b>':''}</button>`).join('')||'<p>Obat tidak ditemukan</p>';box.hidden=false}
-function pilihJual(i){const o=DB.obat[i],f=$('#fj');f.elements.o.value=o.namaobat+'\t'+o.jenis;$('#cariJual').value=labelObat(o);f.harga.value=rp(o.hargasatuan);$('#hasilJual').hidden=true}
+function pilihJual(i){const o=DB.obat[i],f=$('#fj');f.elements.o.value=o.namaobat+'\t'+o.jenis;$('#cariJual').value=labelObat(o);f.harga.value=rp(o.hargasatuan)+(/tablet/i.test(o.jenis)&&angka(o.hargasatuan)?' per 10 (≈ '+rp(Math.round(angka(o.hargasatuan)/10))+'/butir)':'');$('#hasilJual').hidden=true}
 function bayarJual(){const d={id:'PJ-'+Date.now(),nama:'Penjualan Farmasi',tanggal:new Date().toLocaleDateString('en-CA'),obat:keranjang};
   if(antre('jual',d)===false)return;keranjang=[];cetakStruk(dataStruk('jual',d))}
 function dataStruk(aksi,d){
